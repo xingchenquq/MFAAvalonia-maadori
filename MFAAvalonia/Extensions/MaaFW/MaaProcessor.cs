@@ -3941,10 +3941,29 @@ public class MaaProcessor
             tasks ??= new List<DragItemViewModel>();
             _tempTasks = tasks;
             runId = ViewModel?.BeginTaskRun(tasks) ?? 0;
-            LoggerHelper.Info($"准备执行任务队列：任务数量={tasks.Count}");
+            if (tasks.Count == 0)
+            {
+                // 2026-11-17：队列为空时原先只打印「任务数量=0」，之后一路走到
+                // SUCCEEDED，外部按日志判结果的调度器会把它当成跑完了。
+                LoggerHelper.Warning(
+                    "任务队列为空：本次未执行任何任务。请在主界面勾选要执行的任务后再启动。");
+            }
+            else
+            {
+                LoggerHelper.Info($"准备执行任务队列：任务数量={tasks.Count}");
+            }
             var taskAndParams = tasks.Select((task, index) => CreateNodeAndParam(task, index + 1, runId)).ToList();
             InitializeConnectionTasksAsync(token);
             AddCoreTasksAsync(taskAndParams, token);
+        }
+        else
+        {
+            // 2026-11-17：onlyStart 来自「任务前行为 = 启动软件」这条配置。
+            // 原先这条路径会静默丢弃界面已勾选的任务，日志里连一行都没有，
+            // 表现为「程序说完成了，实际一首没打」。
+            LoggerHelper.Warning(
+                "仅启动模式（任务前行为设为「启动软件」）：本次只连接设备与启动游戏，不会执行任何任务。"
+                + "若希望自动开始任务，请把「任务前行为」改为「启动软件并执行任务」，或开启全局启动。");
         }
 
         AddPostTasksAsync(onlyStart, checkUpdate, token);
@@ -4508,6 +4527,11 @@ public class MaaProcessor
 
             if (!connected)
             {
+                // 2026-11-17：连接彻底失败后原先只有一条 WRN（控制器初始化结果为空）
+                // 就快速 return，任务却仍可能以 SUCCEEDED 收尾。这里补一条明确的
+                // Error，让外部按日志判结果的调度器能直接识别「连设备都没连上」。
+                LoggerHelper.Error(
+                    "设备连接失败：本次不会执行任何任务，任务将标记为失败。请检查模拟器是否已启动、端口是否被其它实例占用。");
                 _suppressConnectionAttemptErrorToast = previousSuppressConnectionAttemptErrorToast;
                 if (!tuple.Item2 && shouldRetry)
                     HandleConnectionFailureAsync(controllerType, token);
