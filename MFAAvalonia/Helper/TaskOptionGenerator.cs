@@ -34,6 +34,44 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
     private static readonly Thickness OptionRowMargin = new(10, 3, 10, 3);
     private static readonly Thickness NestedOptionMargin = new(14, 2, 4, 4);
     private static readonly Thickness NestedOptionPadding = new(8, 4, 6, 4);
+
+    /// <summary>
+    /// 选项行的基准最小宽度（标签列）。
+    ///
+    /// 原本是写死的 <c>MinWidth = 180</c>，问题在于它**不随字体缩放变化**：
+    /// 缩到 0.8 时开关变成 32×17.6，而标签仍占 180 —— 两者加起来的固有宽度超过
+    /// 面板宽度后，Grid 只能压缩中间的星号列（文字列），压到 0 还在超，
+    /// 于是右侧开关被顶出可视区，表现为「界面一小，开关就看不见了」。
+    /// 所以它必须和开关一样按同一比例缩放。
+    /// </summary>
+    private const double OptionLabelMinWidth = 180;
+
+    /// <summary>标签文字的基准字号（与 FontService 的 FontSize 基准同源）。</summary>
+    private const double OptionLabelFontSize = 14;
+
+    /// <summary>
+    /// 把「基准像素边距」换算成随当前缩放走的绑定。
+    ///
+    /// <see cref="FontService.ApplyFontScale"/> 只更新字号资源，行边距 / 图标间距 /
+    /// 标签最小宽度这些固定像素不会跟着变。缩小时它们相对变大、把行撑宽；
+    /// 放大时又相对变小、挤在一起。统一绑到 CurrentScale 后整行等比伸缩，
+    /// 拖动滑块即时生效，不需要重建选项面板。
+    /// </summary>
+    private static IBinding ScaledMargin(double left, double top, double right, double bottom) =>
+        new Binding(nameof(FontService.CurrentScale))
+        {
+            Source = FontService.Instance,
+            Converter = new FuncValueConverter<double, Thickness>(
+                s => new Thickness(left * s, top * s, right * s, bottom * s)),
+        };
+
+    /// <summary>把「基准像素长度」换算成随当前缩放走的绑定（最小宽度、字号等）。</summary>
+    private static IBinding ScaledLength(double baseValue) =>
+        new Binding(nameof(FontService.CurrentScale))
+        {
+            Source = FontService.Instance,
+            Converter = new FuncValueConverter<double, double>(s => baseValue * s),
+        };
     
     public void GeneratePanelContent(StackPanel panel, DragItemViewModel dragItem)
     {
@@ -494,12 +532,12 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         if (needsHeader)
         {
             // When header is shown, container already has margin, so grid needs no extra left/right margin
-            grid.Margin = new Thickness(0, 3, 0, 3);
+            grid.Bind(Layoutable.MarginProperty, ScaledMargin(0, 3, 0, 3));
         }
         else
         {
             // Single input without header needs its own margin
-            grid.Margin = OptionRowMargin;
+            grid.Bind(Layoutable.MarginProperty, ScaledMargin(10, 3, 10, 3));
         }
 
         // TextBox
@@ -532,7 +570,7 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         if (!needsHeader)
         {
             var icon = CreateIcon(interfaceOption);
-            icon.Margin = new Thickness(0, 0, 6, 0);
+            icon.Bind(Layoutable.MarginProperty, ScaledMargin(0, 0, 6, 0));
             labelPanel.Children.Insert(0, icon);
         }
 
@@ -594,7 +632,7 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         };
 
         var labelPanel = CreateLabelPanel(input.DisplayName, input.Name, input.Description);
-        labelPanel.Margin = new Thickness(0, 0, 5, 0);
+        labelPanel.Bind(Layoutable.MarginProperty, ScaledMargin(0, 0, 5, 0));
 
         Grid.SetColumn(labelPanel, 0);
         Grid.SetColumn(toggleSwitch, 2);
@@ -621,9 +659,10 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
                 new ColumnDefinition { Width = GridLength.Auto },
                 new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) },
                 new ColumnDefinition { Width = GridLength.Auto }
-            },
-            Margin = OptionRowMargin
+            }
         };
+        // 行边距随缩放，窄面板下省出的正是开关需要的宽度
+        grid.Bind(Layoutable.MarginProperty, ScaledMargin(10, 3, 10, 3));
         
         interfaceOption.InitializeIcon();
 
@@ -631,11 +670,11 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         {
             IsChecked = option.Index == yesValue,
             Classes = { "Switch" },
-            Margin = new Thickness(0, 4, 0, 4),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Tag = option.Name
         };
+        toggleSwitch.Bind(Layoutable.MarginProperty, ScaledMargin(0, 4, 0, 4));
 
         // 开关随字体缩放同比放大。
         //
@@ -706,7 +745,7 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         // Label with Icon
         var labelPanel = CreateLabelPanel(option.DisplayName, option.Name, interfaceOption.Description, interfaceOption.Document);
         var icon = CreateIcon(interfaceOption);
-        icon.Margin = new Thickness(0, 0, 6, 0);
+        icon.Bind(Layoutable.MarginProperty, ScaledMargin(0, 0, 6, 0));
         labelPanel.Children.Insert(0, icon);
 
         Grid.SetColumn(labelPanel, 0);
@@ -791,7 +830,7 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         // Header
         var labelPanel = CreateLabelPanel(option.DisplayName, option.Name, interfaceOption.Description, interfaceOption.Document);
         var icon = CreateIcon(interfaceOption);
-        icon.Margin = new Thickness(0, 0, 6, 0);
+        icon.Bind(Layoutable.MarginProperty, ScaledMargin(0, 0, 6, 0));
         labelPanel.Children.Insert(0, icon);
 
         Grid.SetColumn(labelPanel, 0);
@@ -922,9 +961,9 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
             {
                 new ColumnDefinition { Width = new GridLength(5, GridUnitType.Star) },
                 new ColumnDefinition { Width = new GridLength(6, GridUnitType.Star) }
-            },
-            Margin = OptionRowMargin
+            }
         };
+        grid.Bind(Layoutable.MarginProperty, ScaledMargin(10, 3, 10, 3));
         return grid;
     }
 
@@ -955,19 +994,21 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         var stackPanel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            MinWidth = 180,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left
         };
+        // 最小宽度随缩放：写死 180 会把窄面板下的开关顶出去（见 OptionLabelMinWidth 注释）
+        stackPanel.Bind(Layoutable.MinWidthProperty, ScaledLength(OptionLabelMinWidth));
         
         var textBlock = new TextBlock
         {
-            FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
+        // 字号同样跟随缩放，否则「字不动、开关在变」又会比例失调
+        textBlock.Bind(TextBlock.FontSizeProperty, ScaledLength(OptionLabelFontSize));
         
         if (useI18n)
             textBlock.Bind(TextBlock.TextProperty, new I18nBinding(displayName));
@@ -995,11 +1036,11 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
     {
         var textBlock = new TextBlock
         {
-            FontSize = 14,
-            MinWidth = 180,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left
         };
+        textBlock.Bind(Layoutable.MinWidthProperty, ScaledLength(OptionLabelMinWidth));
+        textBlock.Bind(TextBlock.FontSizeProperty, ScaledLength(OptionLabelFontSize));
         textBlock.Bind(TextBlock.TextProperty, new I18nBinding(key));
         textBlock.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("SukiLowText"));
         return textBlock;
@@ -1028,7 +1069,7 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         };
 
         var icon = CreateIcon(interfaceOption);
-        icon.Margin = new Thickness(0, 0, 6, 0);
+        icon.Bind(Layoutable.MarginProperty, ScaledMargin(0, 0, 6, 0));
         headerPanel.Children.Add(icon);
 
         var headerText = new TextBlock
@@ -1657,10 +1698,10 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
                 new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) },
                 new ColumnDefinition { Width = GridLength.Auto },
             },
-            Margin = OptionRowMargin,
         };
+        grid3.Bind(Layoutable.MarginProperty, ScaledMargin(10, 3, 10, 3));
         var label3 = CreateLabelPanel(LangKeys.SpecialTask_WaitForExit, null, null, useI18n: true);
-        label3.Margin = new Thickness(0, 0, 5, 0);
+        label3.Bind(Layoutable.MarginProperty, ScaledMargin(0, 0, 5, 0));
         Grid.SetColumn(label3, 0);
         grid3.Children.Add(label3);
 
