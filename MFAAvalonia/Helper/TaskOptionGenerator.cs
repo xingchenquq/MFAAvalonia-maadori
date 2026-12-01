@@ -631,13 +631,38 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         {
             IsChecked = option.Index == yesValue,
             Classes = { "Switch" },
-            MaxHeight = 60,
-            MaxWidth = 100,
             Margin = new Thickness(0, 4, 0, 4),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Tag = option.Name
         };
+
+        // 开关随字体缩放同比放大。
+        //
+        // 背景：SukiUI 的 ToggleSwitch 模板把轨道写死成 40×22
+        // （SukiUI/Theme/ToggleSwitch.axaml），而 FontService.ApplyFontScale 原先只缩放字号。
+        // 把字体调到 1.5 倍后文字大了 50%、开关还是 40×22，比例失调看着很难看；
+        // 这里原来还有 MaxWidth=100/MaxHeight=60 两个上限，属于「不会生效的保险」，一并去掉。
+        //
+        // 用 Viewbox 把模板等比放大到「基准尺寸 × 当前缩放」：宽高绑定到
+        // FontService.CurrentScale，拖动字体缩放滑块时即时生效，不需要重建选项面板。
+        var toggleHost = new Viewbox
+        {
+            Child = toggleSwitch,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        toggleHost.Bind(Layoutable.WidthProperty, new Binding(nameof(FontService.CurrentScale))
+        {
+            Source = FontService.Instance,
+            Converter = new FuncValueConverter<double, double>(s => FontService.ToggleBaseWidth * s),
+        });
+        toggleHost.Bind(Layoutable.HeightProperty, new Binding(nameof(FontService.CurrentScale))
+        {
+            Source = FontService.Instance,
+            Converter = new FuncValueConverter<double, double>(s => FontService.ToggleBaseHeight * s),
+        });
 
         BindIdleEnabled(toggleSwitch);
         toggleSwitch.Bind(ToolTip.TipProperty, new ResourceBindingWithFallback(option.DisplayName, option.Name));
@@ -685,10 +710,10 @@ public class TaskOptionGenerator(TaskQueueViewModel viewModel, Action saveConfig
         labelPanel.Children.Insert(0, icon);
 
         Grid.SetColumn(labelPanel, 0);
-        Grid.SetColumn(toggleSwitch, 2);
+        Grid.SetColumn(toggleHost, 2);
         
         grid.Children.Add(labelPanel);
-        grid.Children.Add(toggleSwitch);
+        grid.Children.Add(toggleHost);
         wrapper.Children.Add(grid);
 
         // Enhanced Sub-option visualization

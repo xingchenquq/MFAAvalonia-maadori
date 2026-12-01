@@ -61,6 +61,21 @@ public partial class FontService : ObservableObject
         ["FontSizeH6"] = 16,};
 
     /// <summary>
+    /// SukiUI 开关（ToggleSwitch）模板内的轨道尺寸，单位像素。
+    ///
+    /// 模板把它写死（<c>SukiUI/Theme/ToggleSwitch.axaml</c> 的 <c>Width="40" Height="22"</c>），
+    /// 而 <see cref="ApplyFontScale"/> 历史上只缩放字号。把字体调到 1.5 倍后，
+    /// 文字大了 50% 而开关还是 40×22 —— 比例失调，就是「字很大、开关很小、看着难看」的来源。
+    ///
+    /// 选项面板据此用 Viewbox 把开关按 <see cref="CurrentScale"/> 等比放大；
+    /// 尺寸基准放在这里，是为了和缩放逻辑待在一处、只有一份。
+    /// </summary>
+    public const double ToggleBaseWidth = 40;
+
+    /// <inheritdoc cref="ToggleBaseWidth"/>
+    public const double ToggleBaseHeight = 22;
+
+    /// <summary>
     /// 系统字体缓存（延迟加载）
     /// </summary>
     private List<string>? _systemFontsCache;
@@ -100,7 +115,7 @@ public partial class FontService : ObservableObject
     {
         // 限制缩放范围
         scale = Math.Clamp(scale, MinScale, MaxScale);
-        
+
         // 如果缩放值没有变化，直接返回
         if (Math.Abs(CurrentScale - scale) < 0.001)
             return;
